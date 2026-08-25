@@ -8,7 +8,7 @@
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special  import erf
-from scipy.special  import gamma
+from scipy.special  import gamma as gamma_fn
 from dataclasses    import dataclass
 
 ####################################
@@ -30,10 +30,78 @@ class FitData:
     tau_int: float = 0
     n_fit:   int   = 0
     weight:  bool  = False
+
+#############################
+# time zero spectrum fitter #
+#############################
+def fit_t0(res):
+    res.f = t0_model
+    res   = fit_base(res)
+    return res
+
+################################################
+# double lognormal spectrum return wavelengths #
+################################################
+# fit a trace to the sum of a log-normal decay and stretched exponential
+def fit_dbl_lognorm_wl(res):
+    # assign the exponential model
+    res.f = dbl_lognorm_wl
     
-##########################
+    # perform the fit
+    res = fit_base(res)
+
+    return res
+
+def dbl_lognorm_wl(par, x):
+    from spectra import ls_to_em
+    x      = 1/x*1e4
+    h      = par[0]
+    peak1  = par[1]
+    fwhm1  = par[2]
+    gamma1 = par[3]
+    f2     = par[4]
+    peak2  = par[5]
+    fwhm2  = par[6]
+    gamma2 = par[7]
+    f1     = 1 - f2
+    
+    # build the lognorms
+    lognorm1 = lognorm([h*f1, peak1, fwhm1, gamma1], x)
+    lognorm2 = lognorm([h*f2, peak2, fwhm2, gamma2], x)
+    
+    lognorm1 = ls_to_em(x, lognorm1)
+    lognorm2 = ls_to_em(x, lognorm2)
+    result   = lognorm1 + lognorm2
+    
+    # result = h*(lognorm1 + lognorm2)
+    # result = ls_to_em(x, result)
+    
+    return result
+
+####################################
+# double lognormal spectrum fitter #
+####################################
+# fit a trace to the sum of a log-normal decay and stretched exponential
+def fit_dbl_lognorm(res):
+    # assign the exponential model
+    res.f = dbl_lognorm
+    
+    # perform the fit
+    res = fit_base(res)
+
+    return res
+
+def dbl_lognorm(par, x):
+    # build the lognorms
+    lognorm1 = lognorm(par[0:4], x)
+    lognorm2 = lognorm(par[4:8], x)
+    result   = lognorm1 + lognorm2
+    
+    return result
+
+#############################
 # lognormal spectrum fitter #
-##########################
+#############################
 # fit a trace to the sum of a log-normal decay and stretched exponential
 def fit_lognorm(res):
     # assign the exponential model
@@ -112,6 +180,21 @@ def fit_exp(res: FitData):
                           res.fitpar[i,3]*res.fitpar[i,4] +
                           res.fitpar[i,5]*res.fitpar[i,6])/norm
     
+    # print the result
+    varnames = [r'bkg', r'a1', r'tau1', r'a2',
+                r'tau2', r'a3', r'tau3', r'<tau>']
+    print('---------------------------------------------------------------------------------')
+    print('Multi-Exponential Fit Results')
+    print('---------------------------------------------------------------------------------')
+    print('%9s%9s%9s%9s%9s%9s%9s%9s' % tuple(varnames))
+    for i in range(res.n_fit):
+        print('%9.3f%9.3f%9.3f%9.3f%9.3f%9.3f%9.3f%9.3f' % 
+              (*res.fitpar[i,:], res.tau_int[i]))
+    print('---------------------------------------------------------------------------------')
+    print('Fix:%5d%9d%9d%9d%9d%9d%9d'% tuple(res.fix))
+    print('---------------------------------------------------------------------------------')
+
+    
     return res
 
 # multi-exponential model
@@ -173,9 +256,9 @@ def fit_strexp(res: FitData):
     res.tau_int = np.zeros(res.n_fit)
     for i in range(res.n_fit):
         tau_str[i,0] = (res.fitpar[i,3]/res.fitpar[i,4]*
-                        gamma(1/res.fitpar[i,4]))
+                        gamma_fn(1/res.fitpar[i,4]))
         tau_str[i,1] = (res.fitpar[i,5]/res.fitpar[i,6]*
-                        gamma(1/res.fitpar[i,6]))
+                        gamma_fn(1/res.fitpar[i,6]))
         res.tau_int[i] = (res.fitpar[i,2]*tau_str[i,0] + 
                           (1-res.fitpar[i,2])*tau_str[i,1])
     
@@ -297,7 +380,7 @@ def fit_lognrm_decay(res):
     # do the str exp part
     for i in range(res.n_fit):
         tau_str[i] = (res.fitpar[i,5]/res.fitpar[i,6]*
-                      gamma(1/res.fitpar[i,6]))
+                      gamma_fn(1/res.fitpar[i,6]))
         
     # do the integral time
     for i in range(res.n_fit):
@@ -376,7 +459,6 @@ def gauss_a_nrm(par, x):
 ####################################
 # fit two gaussians to a lineshape #
 ####################################
-# fits a guassian with unit area
 def fit_two_gauss(res):
     # assign the model
     res.f = two_gauss
@@ -387,13 +469,34 @@ def fit_two_gauss(res):
     return res
 
 def gauss_h_nrm(par, x):
-    gauss = np.exp(-(x-par[2])**2/(2*par[1]**2))
+    gauss = np.exp(-(x-par[2])**2/(2*(par[1]/(2*np.sqrt(2*np.log(2))))**2))
     gauss = par[0]*gauss/np.max(gauss)
     
     return gauss
 
 def two_gauss(par, x):    
     fit = gauss_h_nrm(par[0:3], x) + gauss_h_nrm(par[3:], x)
+    return fit
+
+####################################
+# fit two gaussians to a lineshape #
+####################################
+def fit_three_gauss(res):
+    # assign the model
+    res.f = three_gauss
+    
+    # perform the fit
+    res = fit_base(res)
+    
+    return res
+
+def three_gauss(par, x):
+    # convert from nm to cm-1
+# 
+    # construct fit in lineshape
+    fit = gauss_h_nrm(par[0:3], x) + gauss_h_nrm(par[3:6], x) + gauss_h_nrm(par[6:], x)
+    
+    # convert fit to wavelength
     return fit
 
 ########################
@@ -452,6 +555,7 @@ def fit_base(res):
         
         # decode parameters
         res.fitpar[i,:] = decode_par(result.x, res.guess, res.fix)
+        res.guess = res.fitpar[i,:]
         
         # calculate the fit result
         res.fit[:,i] = res.f(res.fitpar[i,:], res.x)

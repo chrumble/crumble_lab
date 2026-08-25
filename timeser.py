@@ -13,16 +13,16 @@ import warnings
 ######################################
 # calcuate probability distributions #
 ######################################
-def calc_pdist(data, endpoints, nbins):
+def calc_pdist(data, endpoints, nbins, dens=True):
     edges = np.linspace(endpoints[0], endpoints[1], nbins+1)
     bins  = (edges[:-1] + edges[1:])/2
     n     = np.size(np.shape(data))
     if n > 1:
         dist  = np.zeros([nbins, n])
         for i in range(n):
-            dist[:,i] = np.histogram(data[:,i], bins=edges, density=True)[0]
+            dist[:,i] = np.histogram(data[:,i], bins=edges, density=dens)[0]
     elif n == 1:
-        dist = np.histogram(data, bins=edges, density=True)[0]
+        dist = np.histogram(data, bins=edges, density=dens)[0]
     else:
         print('I don''t know how to handle these data.')
     return bins, dist

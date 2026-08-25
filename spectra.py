@@ -8,21 +8,40 @@
 import numpy as np
 import re
 
+####################################
+# calculates anisotropy from TCSPC #
+####################################
+def calc_anis(par, per, G):
+    anis = (par - G*per)/(par + G*2*per + 1)
+    return anis
+    
+###################################
+# returns a colormap for plotting #
+###################################
+def get_cmap(name):
+    import matplotlib as mpl
+    cmap = mpl.colormaps.get_cmap(name)
+    return cmap
+
 ###################################
 # find a fwhm from the global max #
 ###################################
-def fwhm(x, sig):
+def fwhm(x, sig, ind_return=False):
     # normalize and find peak
     sig = sig/sig.max()
     ind = sig.argmax()
     
     # find the 0.5 points on either side of max
-    left  = closest(0.5, sig[0:ind])
-    right = closest(0.5, sig[ind:])
+    left  = closest(sig[0:ind], 0.5)
+    right = closest(sig[ind:], 0.5)
     
-    fwhm = np.abs(x[right] - x[left])
-        
-    return fwhm
+    fwhm = np.abs(x[right+ind] - x[left])
+    
+    if ind_return == True:
+        return fwhm, [left, right]
+    elif ind_return == False:
+        return fwhm
+    
 
 ##########################
 # thinning in wavelength #
@@ -49,10 +68,28 @@ def thin(si, wi, n_thin):
 def moving_average(x, w):
     return np.convolve(x, np.ones(w), 'same') / w
 
+#######################
+# cut down a spectrum #
+####################### 
+def cut_spec(x, spec, ends):
+    ends = closest(x, ends)
+    ends.sort()
+    if   spec.ndim == 1:
+        spec_cut = spec[ends[0]:ends[1]]
+    elif spec.ndim == 2:
+        spec_cut = spec[ends[0]:ends[1], :]       
+    else:
+        print('Spectra must be a vector or 2D array.')
+        return
+    
+    x_cut     = x[ends[0]:ends[1]]
+    
+    return x_cut, spec_cut
+
 #########################################
 # find the closest match to a selection #
 #########################################
-def closest(values, x):
+def closest(x, values):
     values_shape = np.shape(values)
     ind          = np.zeros(values_shape, dtype='int64')
     
@@ -77,7 +114,9 @@ def closest(values, x):
 ############################################
 # convert absorption spectra to wavenumber #
 ############################################
-def abs_to_freq(wave, spec, interp=True, lineshape=False):
+def ab_to_freq(wave, spec, interp=True, lineshape=False):
+    spec    = spec.copy()
+    wave    = wave.copy()
     spec, n = check_dim(spec)
     
     # convert wavelengths into frequencies in m^-1
@@ -86,6 +125,10 @@ def abs_to_freq(wave, spec, interp=True, lineshape=False):
     if lineshape == True:
         for i in range(n):
             spec[:,i] = spec[:,i]/freq
+    
+    if freq[0] > freq[-1]:
+        freq = np.flipud(freq)
+        spec = np.flipud(spec)
     
     if interp:
         freq_new = np.linspace(np.min(freq), np.max(freq), len(freq))
@@ -99,6 +142,8 @@ def abs_to_freq(wave, spec, interp=True, lineshape=False):
     # put frequencies in kcm^-1
     freq = freq*1e-5;
         
+    if lineshape == True:
+        spec = spec/3.638019453908382e-07
     if n == 1:
         spec = np.squeeze(spec)
     
@@ -109,19 +154,19 @@ def abs_to_freq(wave, spec, interp=True, lineshape=False):
 ##########################################
 def em_to_freq(wave, spec, interp=True, lineshape=False):
     # prepare some things
+    spec    = spec.copy()
     spec, n = check_dim(spec)
     
     # convert wavelengths into frequencies in m^-1
-    freq = 1/(wave*1e-9)
+    freq = 1/(wave*1e-9)    
     
     # do the conversion to frequency
-    for i in range(n):
-        spec[:,i] = 1e14*spec[:,i]/freq**2
-        
-    # continue to lineshape if specified
-    if lineshape == True:
+    if   lineshape == False:
         for i in range(n):
-            spec[:,i] = 1e21*spec[:,i]/freq**3
+            spec[:,i] = 1e14*spec[:,i]/freq**2
+    elif lineshape == True:
+        for i in range(n):
+            spec[:,i] = 1e31*spec[:,i]/freq**5
         
     # resample to evenly spaced frequencies unless told not to
     if interp:
@@ -137,23 +182,45 @@ def em_to_freq(wave, spec, interp=True, lineshape=False):
     # put frequencies in kcm^-1
     freq = freq*1e-5;
     
+    # normalize
+    spec = spec/spec.max()
+    
     if n == 1:
         spec = np.squeeze(spec)
-    
+        
+   
     return freq, spec
+
+#################################
+# convert lineshape to emission #
+#################################
+def ls_to_em(freq, spec):
+    # prepare some things
+    spec    = spec.copy()
+    spec, n = check_dim(spec)
+    
+    freq = freq*1e5
+    wl   = 1/freq*1e9
+    
+    for i in range(n):
+        spec[:,i] = spec[:,i]*freq**5*1e-29
+    
+    if n == 1:
+        spec = np.squeeze(spec)
+        
+    return spec
 
 ##############################################
 # apply emission correction function to data #
 ##############################################
-def em_corr(wave, spec):
+def em_corr(wave, spec, filename):
     # prepare some things
-    corr = np.loadtxt('/home/crumble/Documents/Altoona/research/crumble_lab/em_corr_221206.txt')
+    spec    = spec.copy()
+    corr    = np.loadtxt(filename)
     spec, n = check_dim(spec)
 
     for i in range(n):
-        spec[:,i] = spec[:,i]*np.interp(x=wave,
-                                        xp=corr[:,0],
-                                        fp=corr[:,1])
+        spec[:,i] = spec[:,i]*np.interp(x=wave, xp=corr[:,0], fp=corr[:,1])
         
     if n == 1:
         spec = np.squeeze(spec)
@@ -164,18 +231,17 @@ def em_corr(wave, spec):
 #####################################
 def baseline(x, y, ends):
     # prepare some things
+    y    = y.copy()
     y, n = check_dim(y)
-    x, n = check_dim(x)
+    x    = check_dim(x)[0]
 
     # find the range to search
-    dum = np.zeros(2, dtype=int)
-    for i in range(2):
-        dum[i] = np.argmin(np.abs(x-ends[i]))
-    dum.sort()
+    ends = closest(x, ends)
+    ends.sort()
     
     # do the correction
     for i in range(n):
-        y[:,i] = y[:,i] - y[dum[0]:dum[1], i].mean()
+        y[:,i] = y[:,i] - y[ends[0]:ends[1], i].mean()
     
     # if only one spectrum, reshape back to being 1D
     if np.shape(y)[1] == 1:
@@ -188,9 +254,11 @@ def baseline(x, y, ends):
 ###################################
 def nrm_area(y, x=None):
     # prepare some things
+    y    = y.copy()
     y, n = check_dim(y)
     num_pts = len(y[:,0])
     nrm     = np.zeros(n)
+    
     if n == 1:
         y = np.reshape(y, [num_pts, 1])
 
@@ -206,13 +274,15 @@ def nrm_area(y, x=None):
 ###################################
 # peak normalize a set of spectra #
 ###################################
-def nrm_peak(y, x=None, ends=False, together=False, width=4, nrm_return=False,
-             ind_return=False):
+def nrm_peak(y, x=None, ends=False, together=False, width=4, 
+             nrm_return=False, ind_return=False):
+    
     # prepare some things
-    y, n = check_dim(y)
+    y       = y.copy()
+    y, n    = check_dim(y)
     num_pts = len(y[:,0])
     nrm     = np.zeros(n)
-    ind     = np.zeros(n)
+    ind     = np.zeros(n, int)
     
     # find the range to search if requested
     if isinstance(ends,list):
@@ -280,6 +350,9 @@ def read_ss(filename):
                       delimiter=',',
                       usecols=(0,1))
     
+    if data[0,0] > data[-1,0]:
+        data = np.flipud(data)
+    
     return data
     
 ##########################################################
@@ -301,6 +374,10 @@ def read_dat(filename):
     t    = data[0,1:]
     freq = data[1:,0]
     spec = data[1:, 1:]
+    
+    if freq[0] > freq[1]:
+        freq = np.flipud(freq)
+        spec = np.flipud(spec)
     
     return t, freq, spec
 

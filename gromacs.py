@@ -15,6 +15,24 @@
 #
 # Last update: 9/10/18
 ###############################################################################
+def parm_oplsaa(filename, resname='UNK'):
+    from foyer import Forcefield
+    import parmed as pmd
+    
+    # do the atom typing
+    untyped = pmd.load_file(filename, structure=True)
+    oplsaa  = Forcefield(forcefield_files='/home/crumble/anaconda3/lib/python3.11/site-packages/foyer/forcefields/xml/oplsaa.xml')
+    typed   = oplsaa.apply(untyped, verbose=True)
+    
+    # set the residue name
+    typed.residues[0].name = resname
+    
+    # save
+    typed.save(filename.split('.')[0] + '.top', overwrite=True)
+    typed.save(filename.split('.')[0] + '.gro', overwrite=True)
+    
+    return
+
 def gensub(sub, par, check=True, rerun=False, posres=False):
     import os
     
