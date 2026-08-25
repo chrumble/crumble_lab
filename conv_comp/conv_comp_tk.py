@@ -139,7 +139,7 @@ def conv_comp(par, irf, x, data, fit_function):
         fit = np.exp(-(x/tau1)**beta1) + np.exp(-(x/tau2)**beta2)
 
     # convolute with the irf
-    irf = irf/np.trapz(irf)
+    irf = irf/np.trapezoid(irf)
     fit = np.convolve(irf, fit, mode='full')
     fit = fit[:len(data)] + bkg
     
