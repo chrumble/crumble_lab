@@ -191,7 +191,7 @@ def conv_comp(par, x, x_irf, irf, data, fit_function):
         fit = a1*np.exp(-(x/tau1)**beta1) + (1-a1)*np.exp(-(x/tau2)**beta2)
 
     # convolute with the irf
-    irf = irf/np.trapz(irf)
+    irf = irf/np.trapezoid(irf)
     fit = np.convolve(irf, fit, mode='full')
     fit = fit[:len(data)]
 
@@ -310,8 +310,8 @@ class raw_spectra:
         fig = Figure()
         ax  = fig.subplots(nrows=2, ncols=1)
         fig.subplots_adjust(top=0.975, bottom=0.075, right=0.95, hspace=0.225)
-        ax[0].pcolor(self.t_fl_raw, self.wln_fl_raw, self.fl_raw, label='Fluorescence')
-        ax[1].pcolor(self.t_irf_raw, self.wln_irf_raw, self.irf_raw, label='IRF')
+        ax[0].pcolormesh(self.t_fl_raw, self.wln_fl_raw, self.fl_raw, label='Fluorescence')
+        ax[1].pcolormesh(self.t_irf_raw, self.wln_irf_raw, self.irf_raw, label='IRF')
 
         for i in range(2):
             ax[i].set_xlabel('Time / ns')
@@ -364,10 +364,10 @@ class raw_spectra:
             return
 
         # convert wavelengths/times to indicies
-        self.fl_range[0,:]  = np.sort(spc.closest(self.fl_range[0,:], self.wln_fl_raw))
-        self.fl_range[1,:]  = np.sort(spc.closest(self.fl_range[1,:], self.t_fl_raw))
-        self.irf_range[0,:] = np.sort(spc.closest(self.irf_range[0,:], self.wln_irf_raw))
-        self.irf_range[1,:] = np.sort(spc.closest(self.irf_range[1,:], self.t_irf_raw))
+        self.fl_range[0,:]  = np.sort(spc.closest(self.wln_fl_raw,  self.fl_range[0,:]))
+        self.fl_range[1,:]  = np.sort(spc.closest(self.t_fl_raw,    self.fl_range[1,:]))
+        self.irf_range[0,:] = np.sort(spc.closest(self.wln_irf_raw, self.irf_range[0,:]))
+        self.irf_range[1,:] = np.sort(spc.closest(self.t_irf_raw,   self.irf_range[1,:]))
 
         self.fl_range  = np.asarray(self.fl_range,  dtype=int)
         self.irf_range = np.asarray(self.irf_range, dtype=int)
@@ -477,13 +477,13 @@ class raw_spectra:
         result_window = tk.Toplevel()
         result_window.title(r'%s Fit Result (chi_sq = %.3f)' % (res.fit_function,
                                                                 res.chi_sq))
-        result_window.geometry('600x750')
+        result_window.geometry('600x900')
 
         fig = Figure()
         ax  = fig.subplots(nrows=2, ncols=1, sharex=True, gridspec_kw={'height_ratios' : [1,5]})
 
         fig.subplots_adjust(left=0.135,  right=0.975,
-                            top=0.975,  bottom=0.12,
+                            top=0.965,  bottom=0.13,
                             wspace=0.1,  hspace=0.05)
         ax[0].plot(res.x, res.resid, '.m', markersize=3)
         ax[0].plot([-100, 500], [0,0], 'k', alpha=0.5)
@@ -520,6 +520,16 @@ class raw_spectra:
         text.pack(fill=tk.BOTH, expand=True)
 
         # output the fit parameters
+        text.insert(tk.END, 'Fl. Filename: %s:\n'   % self.fl_filename)
+        text.insert(tk.END, 'IRF Filename: %s:\n\n' % self.irf_filename)
+        text.insert(tk.END, 'Fl. Wavelength Range: %d - %d nm\n'  % (float(range_widgets[0].get()),
+                                                                     float(range_widgets[1].get())))
+        text.insert(tk.END, 'Fl. Time Range: %3.2f - %3.2f ns\n\n'% (float(range_widgets[2].get()),
+                                                                     float(range_widgets[3].get())))
+        text.insert(tk.END, 'IRF Wavelength Range: %d - %d nm\n'  % (float(range_widgets[4].get()),
+                                                                     float(range_widgets[5].get())))
+        text.insert(tk.END, 'IRF Time Range: %3.2f - %3.2f ns\n\n'% (float(range_widgets[6].get()),
+                                                                     float(range_widgets[7].get())))
         text.insert(tk.END, '%s fit results:\n\n' % res.fit_function)
         if res.fit_function == '1-exp':
             text.insert(tk.END, 'I(t) = a1*exp(-t/tau1) + bkg (and tsft)\n\n')
@@ -537,7 +547,7 @@ class raw_spectra:
 
         # add chi_sq
         text.insert(tk.END, '\n{:>10} {:10.3f}\n\n'.format('chi_sq:', res.chi_sq))
-        text.insert(tk.END, 'amplitudes, and bkg in counts, tsft and tau in ns\n\n')
+        text.insert(tk.END, 'amplitudes and bkg in counts, tsft and tau in ns\n\n')
 
         # write out some easy to copy text
         for i in range(n_par):
