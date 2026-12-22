@@ -316,7 +316,7 @@ class raw_spectra:
         for i in range(2):
             ax[i].set_xlabel('Time / ns')
             ax[i].set_ylabel('Wavelength / nm')
-            ax[i].legend(fontsize=10, loc='upper right')
+            #ax[i].legend(fontsize=10, loc='upper right')
         
         # hocus pocus required to draw the figure with toolbar
         canvas = FigureCanvasTkAgg(fig, master=data_window)
@@ -497,14 +497,14 @@ class raw_spectra:
                              1.1*np.abs(res.resid).min()])
 
         ax[1].plot(res.x, res.data, '.b', markersize=3, label='Fluorescence')
-        ax[1].plot(self.t_irf, self.irf, color='gray', label='IRF')
+        ax[1].plot(self.t_irf, self.irf, color='gray', label='IRF', linewidth=1)
         ax[1].plot(res.x, res.fit, 'r', label='Fit', linewidth=2)
 
         ax[1].set_xlabel('Time / ns')
         ax[1].set_ylabel('Counts')
         ax[1].set_yscale('log')
         ax[1].set_xlim([self.t_fl_raw[0], self.t_fl_raw[-1]])
-        ax[1].legend(fontsize=12, loc='upper right')
+        ax[1].legend(fontsize=12, loc='best')
 
         fig.align_ylabels(ax)
 
@@ -520,16 +520,18 @@ class raw_spectra:
         text.pack(fill=tk.BOTH, expand=True)
 
         # output the fit parameters
-        text.insert(tk.END, 'Fl. Filename: %s:\n'   % self.fl_filename)
-        text.insert(tk.END, 'IRF Filename: %s:\n\n' % self.irf_filename)
+        text.insert(tk.END, 'Fl. Filename: %s\n'   % self.fl_filename)
+        text.insert(tk.END, 'IRF Filename: %s\n\n' % self.irf_filename)
         text.insert(tk.END, 'Fl. Wavelength Range: %d - %d nm\n'  % (float(range_widgets[0].get()),
                                                                      float(range_widgets[1].get())))
         text.insert(tk.END, 'Fl. Time Range: %3.2f - %3.2f ns\n\n'% (float(range_widgets[2].get()),
                                                                      float(range_widgets[3].get())))
         text.insert(tk.END, 'IRF Wavelength Range: %d - %d nm\n'  % (float(range_widgets[4].get()),
                                                                      float(range_widgets[5].get())))
-        text.insert(tk.END, 'IRF Time Range: %3.2f - %3.2f ns\n\n'% (float(range_widgets[6].get()),
+        text.insert(tk.END, 'IRF Time Range: %3.3f - %3.3f ns\n'  % (float(range_widgets[6].get()),
                                                                      float(range_widgets[7].get())))
+        text.insert(tk.END, 'IRF FWHM: %3.4f ns\n\n' % spc.fwhm(self.t_irf, self.irf))
+                                                      
         text.insert(tk.END, '%s fit results:\n\n' % res.fit_function)
         if res.fit_function == '1-exp':
             text.insert(tk.END, 'I(t) = a1*exp(-t/tau1) + bkg (and tsft)\n\n')
@@ -608,10 +610,10 @@ ttk.Label(frm_ranges, text='upper').grid(row=0, column=2, pady=5)
 # fl range wavelength (row=1, range_widgets[0,1])
 ttk.Label(frm_ranges, text='Fl. Wave. Range (nm):').grid(row=1, column=0, padx=5)
 range_widgets.append(ttk.Entry(frm_ranges))
-range_widgets[-1].insert(tk.END, '478')
+range_widgets[-1].insert(tk.END, '415')
 range_widgets[-1].grid(row=1, column=1, padx=5)
 range_widgets.append(ttk.Entry(frm_ranges))
-range_widgets[-1].insert(tk.END, '484')
+range_widgets[-1].insert(tk.END, '425')
 range_widgets[-1].grid(row=1, column=2, padx=5)
 
 # fl range time (row=2, range_widgets[2,3])
@@ -620,16 +622,16 @@ range_widgets.append(ttk.Entry(frm_ranges))
 range_widgets[-1].insert(tk.END, '0')
 range_widgets[-1].grid(row=2, column=1, padx=5)
 range_widgets.append(ttk.Entry(frm_ranges))
-range_widgets[-1].insert(tk.END, '20')
+range_widgets[-1].insert(tk.END, '50')
 range_widgets[-1].grid(row=2, column=2, padx=5)
 
 # irf range wavelength (row=3, range_widgets[4,5])
 ttk.Label(frm_ranges, text='IRF Wave. Range (nm):').grid(row=3, column=0, padx=5)
 range_widgets.append(ttk.Entry(frm_ranges))
-range_widgets[-1].insert(tk.END, '420')
+range_widgets[-1].insert(tk.END, '375')
 range_widgets[-1].grid(row=3, column=1, padx=5)
 range_widgets.append(ttk.Entry(frm_ranges))
-range_widgets[-1].insert(tk.END, '430')
+range_widgets[-1].insert(tk.END, '400')
 range_widgets[-1].grid(row=3, column=2, padx=5)
 
 # fl range time (row=4, range_widgets[6,7])
@@ -638,7 +640,7 @@ range_widgets.append(ttk.Entry(frm_ranges))
 range_widgets[-1].insert(tk.END, '0')
 range_widgets[-1].grid(row=4, column=1, padx=5)
 range_widgets.append(ttk.Entry(frm_ranges))
-range_widgets[-1].insert(tk.END, '0.23')
+range_widgets[-1].insert(tk.END, '0.2')
 range_widgets[-1].grid(row=4, column=2, padx=5)
 
 # fit function selector (row=5)
